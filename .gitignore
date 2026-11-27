@@ -1,0 +1,16 @@
+﻿.build/
+.buildtools/
+dist/
+preview/
+ui-recovered/
+qml/Main.qml
+Релизы/
+*.zip
+*.apk
+*.idsig
+*.log
+*.jks
+*.keystore
+local.properties
+.gradle/
+build/
