@@ -30,4 +30,7 @@ Copy-Item $xray $core -Force
 $happ=$WintunDir
 foreach ($file in 'wintun.dll','LICENSE','LICENSE-Wintun') {Copy-Item (Join-Path $happ $file) $core -Force}
 & (Join-Path $PSScriptRoot 'installer/build.ps1')
+if ($env:LVVPN_SIGNING_THUMBPRINT) {
+    & (Join-Path $PSScriptRoot 'installer/sign.ps1') -Thumbprint $env:LVVPN_SIGNING_THUMBPRINT
+}
 & (Join-Path $PSScriptRoot 'release.ps1')
