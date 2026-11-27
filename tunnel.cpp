@@ -87,14 +87,17 @@ public:
         if(job)CloseHandle(job);
     }
 };
+static bool telegramEnabled(){return QSettings().value("interface/telegram",1).toBool();}
+
 static int probe(int port,int method,std::atomic_bool &stop,const QUrl &target={}){
+    if(method&&!telegramEnabled())return -1;
     QNetworkAccessManager manager;manager.setProxy(QNetworkProxy(QNetworkProxy::HttpProxy,"127.0.0.1",port));
     QNetworkRequest req{target.isEmpty()?QUrl(method?"https://api.telegram.org/":"https://cp.cloudflare.com/generate_204"):target};
     req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);
     QElapsedTimer elapsed; elapsed.start();
     auto reply=method==2?manager.head(req):manager.get(req);
     QEventLoop loop;QTimer timer;
-    QObject::connect(&timer,&QTimer::timeout,&loop,[&]{if(stop||elapsed.elapsed()>6500)reply->abort();});
+    QObject::connect(&timer,&QTimer::timeout,&loop,[&]{if(stop||(method&&!telegramEnabled())||elapsed.elapsed()>6500)reply->abort();});
     QObject::connect(reply,&QNetworkReply::finished,&loop,&QEventLoop::quit);
     timer.start(80); if(!reply->isFinished())loop.exec();
     int code=reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
@@ -110,7 +113,7 @@ Ranking measureServers(const QList<Node>& nodes,std::atomic_bool &stop,Delay mea
         pending<<QtConcurrent::run(&pool,[&,i]{
             if(stop)return qMakePair(-1,i);
             Core core;
-            const int ms=core.start(nodes[i],false,stop)?probe(core.port,method,stop,target):-1;
+            const int ms=core.start(nodes[i],false,stop)?probe(core.port,telegramEnabled()?method:0,stop,target):-1;
             if(!stop)measured(i,ms);
             return qMakePair(ms,i);
         });
@@ -146,20 +149,23 @@ void runTunnel(QList<Node> nodes,int selected,std::atomic_bool &stop,Status stat
             QDeadlineTimer grace(60000);
             int health=-1;
             do{
+                if(!telegramEnabled())break;
                 health=probe(core.port,2,stop);
-                if(health>=0||stop||core.exited()||grace.hasExpired())break;
+                if(!telegramEnabled()||health>=0||stop||core.exited()||grace.hasExpired())break;
                 status("Ожидаем Telegram · "+nodes[i].name,false);
             }while(pauseFor(1500,stop)&&!grace.hasExpired());
             if(stop)return;
-            if(health<0)continue;
-            status(nodes[i].name+"  ·  "+QString::number(ms<0?health:ms)+" мс",true);
+            if(core.exited()||(telegramEnabled()&&health<0))continue;
+            int delay=ms>=0?ms:health;
+            status(nodes[i].name+(delay>=0?QString("  ·  %1 мс").arg(delay):QString()),true);
             int failures=0;
             QElapsedTimer lastCheck;lastCheck.start();
             while(!stop&&!core.exited()){
                 const int interval=QSettings().value("interface/interval",0).toInt()==0?30000:60000;
-                if(lastCheck.elapsed()>=interval){
+                if(!telegramEnabled()){failures=0;lastCheck.restart();}
+                else if(lastCheck.elapsed()>=interval){
                     failures=probe(core.port,2,stop)<0?failures+1:0;
-                    if(failures>=2)break;
+                    if(failures>=2&&telegramEnabled())break;
                     lastCheck.restart();
                 }
                 pauseFor(250,stop);

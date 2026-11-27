@@ -1,0 +1,4 @@
+AndroidLibXrayLite v26.11.26 (unmodified binary)
+https://github.com/2dust/AndroidLibXrayLite/tree/v26.11.26
+https://github.com/2dust/AndroidLibXrayLite/releases/tag/v26.11.26
+Xray-core and Go module source versions: https://github.com/2dust/AndroidLibXrayLite/blob/v26.11.26/go.mod

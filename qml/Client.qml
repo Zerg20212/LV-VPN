@@ -126,15 +126,16 @@ ApplicationWindow {
  Card{implicitHeight:72;ColumnLayout{anchors.fill:parent;anchors.margins:18;Setting{caption:"Крупный текст";note:"Размер текста в строках и заголовках разделов"
  Toggle{checked:w.opt("large",0)===1;onToggled:{backend.setOption("large",checked?1:0);w.revision++}}}}
  } Hint{text:"ТУННЕЛЬ И ПРОВЕРКИ";font.letterSpacing:1;Layout.topMargin:5}
- Card{implicitHeight:216;ColumnLayout{anchors.fill:parent;anchors.margins:18
+ Card{implicitHeight:278;ColumnLayout{anchors.fill:parent;anchors.margins:18
  Setting{caption:"DNS туннеля";note:"Применяется при следующем подключении";Selector{model:["Cloudflare · 1.1.1.1","Quad9 · 9.9.9.9"];currentIndex:w.opt("dns",0);onActivated:i=>{backend.setOption("dns",i);w.revision++}}}
  Line{}Setting{caption:"Proxy GET";note:"Число одновременных замеров";Selector{model:["2 сервера","6 серверов"];currentIndex:w.opt("parallel",1);onActivated:i=>{backend.setOption("parallel",i);w.revision++}}}
- Line{}Setting{caption:"Проверка Telegram";note:"Интервал проверки активного соединения";Selector{model:["30 секунд","60 секунд"];currentIndex:w.opt("interval",0);onActivated:i=>{backend.setOption("interval",i);w.revision++}}}}}
+ Line{}Setting{caption:"Проверка Telegram";note:"При запуске туннеля и во время работы";Toggle{checked:w.opt("telegram",1)>0;onToggled:{backend.setOption("telegram",checked?1:0);w.revision++}}}
+ Line{}Setting{caption:"Интервал проверки";enabled:w.opt("telegram",1)>0;opacity:enabled?1:0.5;Selector{model:["30 секунд","60 секунд"];currentIndex:w.opt("interval",0);onActivated:i=>{backend.setOption("interval",i);w.revision++}}}}}
  Hint{text:"ПИНГ И АВТОВЫБОР";font.letterSpacing:1;Layout.topMargin:5}
  Card{implicitHeight:320;ColumnLayout{anchors.fill:parent;anchors.margins:18
  Setting{caption:"Автовыбор при запуске";note:"Измерить пинг и подключиться при открытии клиента";Toggle{checked:w.opt("autoStart",0)>0;onToggled:{backend.setOption("autoStart",checked?1:0);w.revision++}}}
  Line{}Setting{caption:"Сортировка серверов";note:"Меняет порядок строк в подписке";Selector{model:["Как в подписке", "По пингу", "По имени · А–Я", "По имени · A–Z"];currentIndex:w.opt("sort",0);onActivated:i=>{backend.setOption("sort",i);w.revision++}}}
- Line{}Setting{caption:"Метод замера";note:"Запрос через прокси каждого сервера";Selector{model:["GET · Cloudflare", "GET · Telegram", "HEAD · Telegram"];currentIndex:w.opt("pingMethod",0);onActivated:i=>{backend.setOption("pingMethod",i);w.revision++}}}
+ Line{}Setting{caption:"Метод замера";note:"Запрос через прокси каждого сервера";Selector{model:w.opt("telegram",1)?["GET · Cloudflare","GET · Telegram","HEAD · Telegram"]:["GET · Cloudflare"];currentIndex:w.opt("telegram",1)?w.opt("pingMethod",0):0;onActivated:i=>{backend.setOption("pingMethod",i);w.revision++}}}
  Line{}Setting{caption:"Переподключение";note:"Задержка после потери соединения";Selector{model:["Выключено", "10 секунд", "15 секунд", "30 секунд", "1 минута"];currentIndex:w.opt("retry",2);onActivated:i=>{backend.setOption("retry",i);w.revision++}}}
  Line{}Setting{caption:"Повторный замер";note:"Обновляет пинг списка без переключения VPN";Selector{model:["Выключено", "10 минут", "15 минут", "30 минут"];currentIndex:w.opt("remeasure",0);onActivated:i=>{backend.setOption("remeasure",i);w.revision++}}}
  }}
@@ -147,7 +148,7 @@ ApplicationWindow {
  }}
  Card{implicitHeight:138;ColumnLayout{anchors.fill:parent;anchors.margins:18
  Setting{caption:"Автообновление с GitHub";note:"При активном VPN потребуется подтверждение";Toggle{checked:w.opt("updates",1)>0;onToggled:{backend.setOption("updates",checked?1:0);w.revision++}}}
- Line{}Setting{caption:"Версия 1.0.5";note:backend.updateInfo;Btn{text:"Проверить";onClicked:backend.checkUpdate(true)}}
+ Line{}Setting{caption:"Версия 1.0.6";note:backend.updateInfo;Btn{text:"Проверить";onClicked:backend.checkUpdate(true)}}
  }}
  RowLayout{Btn{text:"Открыть журнал";onClicked:w.page=3}Btn{text:"Сбросить настройки";onClicked:resetDialog.open()}}
  Item{Layout.fillHeight:true}}}

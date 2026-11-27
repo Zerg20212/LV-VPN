@@ -45,10 +45,11 @@ public class MainActivity extends Activity {
         int minutes=getPreferences(0).getInt("minutes",0);
         if(visible&&minutes>0&&!updates.installer())timer.postDelayed(scheduledPing,minutes*60000L);
     }
-    @Override protected void onStart(){super.onStart();visible=true;schedulePing();timer.postDelayed(scheduledUpdate,1200);}
-    @Override protected void onStop(){visible=false;timer.removeCallbacksAndMessages(null);super.onStop();}
+    @Override protected void onStart(){super.onStart();visible=true;TunnelService.changed=this::draw;draw();schedulePing();timer.postDelayed(scheduledUpdate,1200);}
+    @Override protected void onStop(){visible=false;TunnelService.changed=null;timer.removeCallbacksAndMessages(null);super.onStop();}
     @Override protected void onActivityResult(int request,int result,android.content.Intent data){
         super.onActivityResult(request,result,data);if(request==41)updates.permissionResult();
+        if(request==42){if(result==RESULT_OK)launchTunnel();else updateStatus("Запуск отменён");}
     }
     void updateStatus(String message){feedback=message;draw();}
 
@@ -108,19 +109,27 @@ public class MainActivity extends Activity {
         if(tab==0){
             LinearLayout c=card();
             label(c,nodes.isEmpty()?"Добавьте сервер":name(nodes.get(selected)),23,WHITE);
-            label(c,"Предварительная версия · VPN-туннель в разработке",14,MUTED);
+            String state=TunnelService.status;
+            if(!getPreferences(0).getBoolean("telegram",true))state=state.split(" · ",2)[0];
+            label(c,state,14,MUTED);
             if(nodes.isEmpty())button(c,"Добавить сервер",true,()->{tab=1;draw();});
-            else button(c,busy?"Проверяем…":"Проверить TCP-пинг",true,this::ping).setEnabled(!busy);
+            else{
+                button(c,TunnelService.active?"Остановить":"Запустить",true,this::toggleTunnel).setEnabled(TunnelService.active||!busy);
+                button(c,busy?"Проверяем…":"Проверить TCP-пинг",false,this::ping).setEnabled(!busy);
+                button(c,"Удалить сервер",false,()->deleteNodes(false)).setEnabled(!busy&&!TunnelService.active);
+            }
         }else if(tab==1){
             LinearLayout c=card();label(c,"Импорт подписки",20,WHITE);
             entry=new EditText(this);entry.setSingleLine();entry.setTextSize(15);entry.setTextColor(WHITE);
             entry.setHintTextColor(MUTED);entry.setHint("HTTPS-ссылка или ключ сервера");entry.setText(draft);
             entry.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);c.addView(entry);
-            button(c,busy?"Подождите…":"Загрузить",true,this::load).setEnabled(!busy);
+            label(c,"При загрузке HTTPS-подписки провайдер получает HWID для своего домена.",13,MUTED);
+            button(c,busy?"Подождите…":"Загрузить",true,this::load).setEnabled(!busy&&!TunnelService.active);
             if(!nodes.isEmpty()){
                 LinearLayout list=card();label(list,"Серверы · "+nodes.size(),18,WHITE);
                 button(list,busy?"Замеряем…":"Пинг всех серверов",false,()->measureAll(false)).setEnabled(!busy);
-                button(list,"Выбрать по пингу",false,()->measureAll(true)).setEnabled(!busy);
+                button(list,"Выбрать по пингу",false,()->measureAll(true)).setEnabled(!busy&&!TunnelService.active);
+                button(list,"Удалить подписку",false,()->deleteNodes(true)).setEnabled(!busy&&!TunnelService.active);
                 ArrayList<Integer> order=new ArrayList<>();for(int i=0;i<nodes.size();i++)order.add(i);
                 int sort=getPreferences(0).getInt("sort",0);
                 if(sort==1)Collections.sort(order,(a,b)->Long.compare(delay(nodes.get(a)),delay(nodes.get(b))));
@@ -132,7 +141,7 @@ public class MainActivity extends Activity {
                     Uri u=nodes.get(index);Long ms=delays.get(u.toString());
                     button(list,name(u)+(ms==null?"":ms<0?" · тайм-аут":" · "+ms+" мс"),selected==index,()->{
                         selected=index;getPreferences(0).edit().putInt("selected",index).apply();feedback="";tab=0;draw();
-                    }).setEnabled(!busy);
+                    }).setEnabled(!busy&&!TunnelService.active);
                 }
             }
         }else settings();
@@ -141,6 +150,28 @@ public class MainActivity extends Activity {
         button(nav,"Главная",tab==0,()->{tab=0;draw();});
         button(nav,"Серверы",tab==1,()->{tab=1;draw();});
         button(nav,"Настройки",tab==2,()->{tab=2;draw();});
+    }
+    private void launchTunnel(){
+        if(nodes.isEmpty()||TunnelService.active)return;
+        android.content.Intent intent=new android.content.Intent(this,TunnelService.class).putExtra("node",nodes.get(selected).toString());
+        if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(intent);else startService(intent);
+    }
+    private void toggleTunnel(){
+        if(TunnelService.active){startService(new android.content.Intent(this,TunnelService.class).setAction("stop"));return;}
+        android.content.Intent prompt=android.net.VpnService.prepare(this);
+        if(prompt!=null)startActivityForResult(prompt,42);else launchTunnel();
+    }
+    private void deleteNodes(boolean all){
+        if(nodes.isEmpty()||busy||TunnelService.active)return;
+        new android.app.AlertDialog.Builder(this).setTitle(all?"Удалить подписку?":"Удалить сервер?")
+            .setMessage(all?"Все серверы этой подписки будут удалены с телефона.":name(nodes.get(selected)))
+            .setNegativeButton("Отмена",null).setPositiveButton("Удалить",(d,w)->{
+                if(all){nodes.clear();delays.clear();}else delays.remove(nodes.remove(selected).toString());
+                selected=Math.max(0,Math.min(selected,nodes.size()-1));
+                StringBuilder saved=new StringBuilder();for(Uri node:nodes)saved.append(node).append('\n');
+                getPreferences(0).edit().putString("nodes",saved.toString()).putInt("selected",selected).apply();
+                feedback=all?"Подписка удалена":"Сервер удалён";draw();
+            }).show();
     }
     private long delay(Uri u){Long ms=delays.get(u.toString());return ms==null||ms<0?Long.MAX_VALUE:ms;}
     private void toggle(LinearLayout panel,String key,String title,boolean fallback){
@@ -163,9 +194,7 @@ public class MainActivity extends Activity {
         choice(p,"parallel","Параллельные замеры",new String[]{"2","6"},new int[]{2,6},2);
         choice(p,"minutes","Повторный замер",new String[]{"Выкл.","10 мин","15 мин","30 мин"},new int[]{0,10,15,30},0);
         label(p,"TCP-пинг измеряется, пока приложение открыто.",14,MUTED);
-        LinearLayout privacy=card();label(privacy,"Подписки",20,WHITE);
-        toggle(privacy,"hwid","Передавать HWID при импорте",false);
-        label(privacy,"Перед первой отправкой для каждого провайдера появится запрос.",14,MUTED);
+        toggle(p,"telegram","Проверять Telegram через VPN",true);
         LinearLayout version=card();label(version,"Обновления",20,WHITE);
         toggle(version,"updates","Проверять обновления автоматически",true);
         button(version,"Проверить GitHub",false,()->updates.check(true));
@@ -185,17 +214,20 @@ public class MainActivity extends Activity {
         }
         return result;
     }
-    private String download(String address,boolean hwid)throws Exception{
+    private String download(String address)throws Exception{
         HttpsURLConnection conn=(HttpsURLConnection)new URL(address).openConnection();
         conn.setInstanceFollowRedirects(false);conn.setConnectTimeout(8000);conn.setReadTimeout(10000);
         try{
-            if(hwid){
+            {
                 String id=android.provider.Settings.Secure.getString(getContentResolver(),android.provider.Settings.Secure.ANDROID_ID);
-                if(id==null||id.isEmpty())throw new IOException();
+                if(id==null||id.isEmpty()){
+                    id=getPreferences(0).getString("installationId","");
+                    if(id.isEmpty()){id=UUID.randomUUID().toString();if(!getPreferences(0).edit().putString("installationId",id).commit())throw new IOException();}
+                }
                 String domain=conn.getURL().getHost().toLowerCase(Locale.ROOT);
                 String scoped="LV-VPN:"+domain+":"+id;
                 conn.setRequestProperty("x-hwid",Updates.hex(java.security.MessageDigest.getInstance("SHA-256").digest(scoped.getBytes(StandardCharsets.UTF_8))));
-                conn.setRequestProperty("x-device-os","Android");conn.setRequestProperty("x-ver-os",android.os.Build.VERSION.RELEASE);
+                conn.setRequestProperty("x-device-model",android.os.Build.MODEL);conn.setRequestProperty("x-device-os","Android");conn.setRequestProperty("x-ver-os",android.os.Build.VERSION.RELEASE);
             }
             if(conn.getResponseCode()!=200)throw new IOException();
             try(InputStream in=conn.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
@@ -210,21 +242,10 @@ public class MainActivity extends Activity {
     }
     private void load(){
         String input=entry.getText().toString().trim();if(input.isEmpty())return;
-        boolean hwid=input.startsWith("https://")&&getPreferences(0).getBoolean("hwid",false);
-        String host=Uri.parse(input).getHost();
-        if(hwid&&host!=null&&!getPreferences(0).getBoolean("allow:"+host,false)){
-            new android.app.AlertDialog.Builder(this).setTitle("Передать HWID?")
-                .setMessage("Провайдер "+host+" получит идентификатор устройства для своего домена.")
-                .setPositiveButton("Разрешить",(d,w)->{getPreferences(0).edit().putBoolean("allow:"+host,true).apply();load(input,true);})
-                .setNegativeButton("Без HWID",(d,w)->load(input,false)).show();return;
-        }
-        load(input,hwid);
-    }
-    private void load(String input,boolean hwid){
         busy=true;feedback="";draw();
         io.execute(()->{
             try{
-                List<Uri> result=parse(input.startsWith("https://")?download(input,hwid):input);
+                List<Uri> result=parse(input.startsWith("https://")?download(input):input);
                 if(result.isEmpty()){finishTask(()->feedback="В списке нет ключей VLESS или Trojan");return;}
                 finishTask(()->{
                     nodes.clear();nodes.addAll(result);delays.clear();selected=0;StringBuilder s=new StringBuilder();
