@@ -65,13 +65,17 @@ public class MainActivity extends Activity {
     private void draw(){
         if(entry!=null){draft=entry.getText().toString();entry=null;}
         root=column();root.setBackgroundColor(BG);root.setPadding(dp(16),dp(8),dp(16),dp(10));setContentView(root);
-        TextView brand=label(root,"LUNGE",19,WHITE);brand.setTypeface(Typeface.create("sans-serif-light",0));brand.setPadding(dp(5),0,0,0);
-        label(root," VISUALS",10,0xffb697ff);
+        LinearLayout brand=new LinearLayout(this);brand.setGravity(Gravity.CENTER_VERTICAL);
+        brand.setPadding(dp(4),dp(6),0,dp(10));root.addView(brand);
+        ImageView mark=new ImageView(this);mark.setImageResource(getApplicationInfo().icon);
+        brand.addView(mark,new LinearLayout.LayoutParams(dp(30),dp(30)));
+        TextView title=label(brand,"LV VPN",18,WHITE);title.setPadding(dp(10),0,0,0);
+        title.setTypeface(Typeface.create("sans-serif-medium",0));
         ScrollView scroll=new ScrollView(this);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         body=column();scroll.addView(body);
         label(body,tab==0?"Подключение":"Серверы",30,WHITE);
         if(tab==0){
-            LinearLayout c=card();label(c,"LV VPN · Android",14,MUTED);
+            LinearLayout c=card();
             label(c,nodes.isEmpty()?"Добавьте сервер":name(nodes.get(selected)),23,WHITE);
             label(c,"Предварительная версия · VPN-туннель в разработке",14,MUTED);
             if(nodes.isEmpty())button(c,"Добавить сервер",true,()->{tab=1;draw();});

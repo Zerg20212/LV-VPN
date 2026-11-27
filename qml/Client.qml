@@ -19,11 +19,10 @@ ApplicationWindow {
      Rectangle{height:1;anchors.bottom:parent.bottom;width:parent.width;color:"#262231"}
      MouseArea{anchors.fill:parent;onDoubleClicked:w.toggleMaximized()}
      DragHandler{target:null;onActiveChanged:if(active)w.startSystemMove()}
-     Column{anchors.left:parent.left;anchors.leftMargin:25;anchors.verticalCenter:parent.verticalCenter
-         Text{text:"LUNGE";color:w.ink;font.family:"Segoe UI Light";font.pixelSize:20;font.letterSpacing:0.8}
-         Text{text:"VISUALS";color:w.accent;font.family:"Segoe UI";font.pixelSize:10;font.letterSpacing:1.2}
+     Row{anchors.left:parent.left;anchors.leftMargin:20;anchors.verticalCenter:parent.verticalCenter;spacing:10
+         Image{width:30;height:30;source:"qrc:/assets/lv-vpn.ico";sourceSize.width:32;sourceSize.height:32}
+         Text{anchors.verticalCenter:parent.verticalCenter;text:w.title;color:w.ink;font.family:"Segoe UI";font.pixelSize:17;font.weight:Font.DemiBold}
      }
-     Rectangle{x:w.width<930?167:191;width:1;height:32;anchors.verticalCenter:parent.verticalCenter;color:"#302936"}
      Row{anchors.right:parent.right;anchors.rightMargin:14;anchors.verticalCenter:parent.verticalCenter;spacing:7
          WindowButton{text:"−";hint:"Свернуть";onClicked:w.showMinimized()}
          WindowButton{text:w.visibility===Window.Maximized?"❐":"□";hint:w.visibility===Window.Maximized?"Восстановить":"Развернуть";onClicked:w.toggleMaximized()}
@@ -77,11 +76,10 @@ ApplicationWindow {
  RowLayout{anchors.fill:parent;spacing:0
  Rectangle{Layout.preferredWidth:w.width<930?168:192;Layout.fillHeight:true;color:"#15121B"
  ColumnLayout{anchors.fill:parent;anchors.margins:15;spacing:6
- RowLayout{Layout.topMargin:12;Layout.bottomMargin:35;spacing:10;Rectangle{width:38;height:38;radius:11;color:"#7146D8";Txt{anchors.centerIn:parent;text:"LV";font.bold:true;font.pixelSize:18}}Txt{text:"LV VPN";font.bold:true;font.pixelSize:21}}
  Repeater{model:w.titles;delegate:Btn{required property int index;required property string modelData;Layout.fillWidth:true;implicitHeight:43;text:modelData;onClicked:w.page=index
  contentItem:Txt{text:parent.text;color:w.page===index?"#D8C6FF":w.muted;font.weight:w.page===index?Font.DemiBold:Font.Normal}
  background:Rectangle{radius:10;color:w.page===index?"#332540":parent.hovered?"#24202B":"transparent";Rectangle{width:3;height:15;radius:2;color:w.accent;visible:w.page===index;anchors.verticalCenter:parent.verticalCenter}}}}
- Item{Layout.fillHeight:true}Line{}Hint{text:"LungeVisuals";Layout.topMargin:9}Hint{text:"Xray 26.11.9";font.pixelSize:11}
+ Item{Layout.fillHeight:true}Line{}Hint{text:"Xray 26.11.9";font.pixelSize:11}
  }}
  ColumnLayout{Layout.fillWidth:true;Layout.fillHeight:true;Layout.margins:w.width<930?20:30;spacing:16
  RowLayout{Layout.fillWidth:true;Txt{text:w.titles[w.page];font.pixelSize:w.opt("large",0)?34:30;font.weight:Font.DemiBold;Layout.fillWidth:true}
