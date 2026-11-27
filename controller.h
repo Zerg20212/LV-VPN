@@ -85,7 +85,7 @@ public:
             bool valid=reply->error()==QNetworkReply::NoError&&match.hasMatch();
             reply->deleteLater();
             if(!manual&&!option("updates",1))return;
-            if(valid&&QVersionNumber::fromString(match.captured(1))>QVersionNumber(1,0,4)){
+            if(valid&&QVersionNumber::fromString(match.captured(1))>QVersionNumber(1,0,5)){
                 updateInfo="Доступна версия "+match.captured(1);
                 if(!manual&&!running&&!loading())installUpdate();else emit updateAvailable();
             }else if(manual)updateInfo=valid?"Установлена актуальная версия":"GitHub недоступен";

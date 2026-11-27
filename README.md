@@ -4,7 +4,7 @@
 
 | Платформа | Скачать | Возможности |
 | --- | --- | --- |
-| Windows x64 | [Установщик EXE](https://github.com/Zerg20212/LV-VPN/releases/download/windows-v1.0.4/LV-VPN-Setup-1.0.4.exe) · [LV VPN 1.0.4 · ZIP](https://github.com/Zerg20212/LV-VPN/releases/download/windows-v1.0.4/LV-VPN-Windows-x64-1.0.4.zip) | Системный туннель, автовыбор по задержке, переподключение |
+| Windows x64 | [Установщик EXE](https://github.com/Zerg20212/LV-VPN/releases/download/windows-v1.0.5/LV-VPN-Setup-1.0.5.exe) · [LV VPN 1.0.5 · ZIP](https://github.com/Zerg20212/LV-VPN/releases/download/windows-v1.0.5/LV-VPN-Windows-x64-1.0.5.zip) | Системный туннель, автовыбор по задержке, переподключение |
 | Android 7.0 и новее | [Установщик APK](https://github.com/Zerg20212/LV-VPN/releases/download/android-v0.1.2/LV-VPN-Android-Setup-0.1.2.apk) · [LV VPN 0.1.2 · APK](https://github.com/Zerg20212/LV-VPN/releases/download/android-v0.1.2/LV-VPN-Android-0.1.2.apk) | Импорт VLESS и Trojan, выбор сервера и TCP-пинг. Мобильный VPN-туннель в разработке |
 
 ![Главное окно LV VPN для Windows](docs/windows.png)

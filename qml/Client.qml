@@ -20,7 +20,16 @@ ApplicationWindow {
      MouseArea{anchors.fill:parent;onDoubleClicked:w.toggleMaximized()}
      DragHandler{target:null;onActiveChanged:if(active)w.startSystemMove()}
      Row{anchors.left:parent.left;anchors.leftMargin:20;anchors.verticalCenter:parent.verticalCenter;spacing:10
-         Image{width:30;height:30;source:"qrc:/assets/lv-vpn.ico";sourceSize.width:32;sourceSize.height:32}
+         Rectangle {
+             width:30; height:30; radius:8
+             color:"#774EEC"; antialiasing:true
+             Text {
+                 anchors.centerIn:parent
+                 text:"LV"; color:"white"
+                 font.family:"Segoe UI"; font.weight:Font.Bold; font.pixelSize:16
+                 renderType:Text.NativeRendering
+             }
+         }
          Text{anchors.verticalCenter:parent.verticalCenter;text:w.title;color:w.ink;font.family:"Segoe UI";font.pixelSize:17;font.weight:Font.DemiBold}
      }
      Row{anchors.right:parent.right;anchors.rightMargin:14;anchors.verticalCenter:parent.verticalCenter;spacing:7
@@ -138,7 +147,7 @@ ApplicationWindow {
  }}
  Card{implicitHeight:138;ColumnLayout{anchors.fill:parent;anchors.margins:18
  Setting{caption:"Автообновление с GitHub";note:"При активном VPN потребуется подтверждение";Toggle{checked:w.opt("updates",1)>0;onToggled:{backend.setOption("updates",checked?1:0);w.revision++}}}
- Line{}Setting{caption:"Версия 1.0.4";note:backend.updateInfo;Btn{text:"Проверить";onClicked:backend.checkUpdate(true)}}
+ Line{}Setting{caption:"Версия 1.0.5";note:backend.updateInfo;Btn{text:"Проверить";onClicked:backend.checkUpdate(true)}}
  }}
  RowLayout{Btn{text:"Открыть журнал";onClicked:w.page=3}Btn{text:"Сбросить настройки";onClicked:resetDialog.open()}}
  Item{Layout.fillHeight:true}}}
