@@ -135,7 +135,12 @@ ApplicationWindow {
  Line{}Setting{caption:"Фрагментация TLS";note:"Разделять ClientHello для TLS-соединений";Toggle{checked:w.opt("fragment",0)>0;onToggled:{backend.setOption("fragment",checked?1:0);w.revision++}}}
  Line{}Setting{caption:"Мультиплексор";note:"VMess и VLESS без Vision";Toggle{checked:w.opt("mux",0)>0;onToggled:{backend.setOption("mux",checked?1:0);w.revision++}}}
  Line{}Setting{caption:"Предпочитаемый IP";Selector{model:["Автоматически","IPv4","IPv6"];currentIndex:w.opt("ip",0);onActivated:i=>{backend.setOption("ip",i);w.revision++}}}
- }} RowLayout{Btn{text:"Открыть журнал";onClicked:w.page=3}Btn{text:"Сбросить настройки";onClicked:resetDialog.open()}}
+ }}
+ Card{implicitHeight:138;ColumnLayout{anchors.fill:parent;anchors.margins:18
+ Setting{caption:"Автообновление с GitHub";note:"При активном VPN потребуется подтверждение";Toggle{checked:w.opt("updates",1)>0;onToggled:{backend.setOption("updates",checked?1:0);w.revision++}}}
+ Line{}Setting{caption:"Версия 1.0.4";note:backend.updateInfo;Btn{text:"Проверить";onClicked:backend.checkUpdate(true)}}
+ }}
+ RowLayout{Btn{text:"Открыть журнал";onClicked:w.page=3}Btn{text:"Сбросить настройки";onClicked:resetDialog.open()}}
  Item{Layout.fillHeight:true}}}
  ColumnLayout{Card{Layout.fillHeight:true;ColumnLayout{anchors.fill:parent;anchors.margins:18
  RowLayout{Txt{text:"События клиента";font.pixelSize:18;Layout.fillWidth:true}Btn{text:"Очистить";onClicked:clearDialog.open()}}
@@ -152,6 +157,8 @@ ApplicationWindow {
  Hint{text:rules.errorText;visible:text.length>0}
  RowLayout{Item{Layout.fillWidth:true}Btn{text:"Отмена";onClicked:rules.close()}Btn{text:"Сохранить";primary:true;onClicked:{if(backend.saveRules(rules.key,editor.text))rules.close();else rules.errorText="Проверьте формат строк"}}}}} component Ask:Dialog{id:ask;anchors.centerIn:parent;modal:true;padding:20;property string question;contentItem:Txt{text:question} background:Rectangle{radius:16;color:"#292333";border.color:"#53465E"} footer:RowLayout{spacing:8;Item{Layout.fillWidth:true}Btn{text:"Отмена";onClicked:ask.reject()}Btn{text:"Подтвердить";primary:true;onClicked:ask.accept()}}}
  Ask{id:confirm;question:"Удалить выбранную подписку?";onAccepted:{backend.remove();w.chosen=-1}}
+ Connections{target:backend;function onUpdateAvailable(){upgrade.open()}}
+ Ask{id:upgrade;question:backend.updateInfo+". Закрыть LV VPN и установить обновление?";onAccepted:backend.installUpdate()}
  Ask{id:resetDialog;question:"Восстановить настройки по умолчанию?";onAccepted:{backend.resetOptions();w.revision++}}
  Ask{id:clearDialog;question:"Очистить журнал событий?";onAccepted:backend.clearEvents()}
 }

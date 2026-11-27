@@ -27,9 +27,34 @@ public class MainActivity extends Activity {
     private boolean busy;
     private String feedback="",draft="";
     private EditText entry;
+    private Updates updates;
+    private final Map<String,Long> delays=new HashMap<>();
+    private final android.os.Handler timer=new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean visible;
+    private final Runnable scheduledPing=()->{if(visible&&!busy&&!nodes.isEmpty())measureAll(false);schedulePing();};
+    private final Runnable scheduledUpdate=new Runnable(){public void run(){
+        if(!visible||updates.installer())return;
+        long now=System.currentTimeMillis(),last=getPreferences(0).getLong("lastUpdateCheck",0);
+        if(getPreferences(0).getBoolean("updates",true)&&(now-last>=6*3600000L||now<last)){
+            getPreferences(0).edit().putLong("lastUpdateCheck",now).apply();updates.check(false);
+        }
+        timer.postDelayed(this,6*3600000L);
+    }};
+    private void schedulePing(){
+        timer.removeCallbacks(scheduledPing);
+        int minutes=getPreferences(0).getInt("minutes",0);
+        if(visible&&minutes>0&&!updates.installer())timer.postDelayed(scheduledPing,minutes*60000L);
+    }
+    @Override protected void onStart(){super.onStart();visible=true;schedulePing();timer.postDelayed(scheduledUpdate,1200);}
+    @Override protected void onStop(){visible=false;timer.removeCallbacksAndMessages(null);super.onStop();}
+    @Override protected void onActivityResult(int request,int result,android.content.Intent data){
+        super.onActivityResult(request,result,data);if(request==41)updates.permissionResult();
+    }
+    void updateStatus(String message){feedback=message;draw();}
 
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
+        updates=new Updates(this);
         getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
         String saved=getPreferences(0).getString("nodes","");
         if(!saved.isEmpty())nodes.addAll(parse(saved));
@@ -41,14 +66,14 @@ public class MainActivity extends Activity {
         super.onSaveInstanceState(state);state.putInt("tab",tab);
         state.putString("draft",entry==null?draft:entry.getText().toString());
     }
-    @Override protected void onDestroy(){io.shutdownNow();super.onDestroy();}
+    @Override protected void onDestroy(){io.shutdownNow();updates.close();super.onDestroy();}
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private GradientDrawable shape(int color,int radius){
         GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;
     }
     private LinearLayout column(){LinearLayout c=new LinearLayout(this);c.setOrientation(1);return c;}
     private TextView label(LinearLayout parent,String text,int size,int color){
-        TextView v=new TextView(this);v.setText(text);v.setTextSize(size);v.setTextColor(color);
+        TextView v=new TextView(this);v.setText(text);v.setTextSize(size+(getPreferences(0).getBoolean("large",false)?2:0));v.setTextColor(color);
         v.setPadding(0,dp(4),0,dp(6));parent.addView(v);return v;
     }
     private LinearLayout card(){
@@ -73,14 +98,20 @@ public class MainActivity extends Activity {
         title.setTypeface(Typeface.create("sans-serif-medium",0));
         ScrollView scroll=new ScrollView(this);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         body=column();scroll.addView(body);
-        label(body,tab==0?"Подключение":"Серверы",30,WHITE);
+        if(updates.installer()){
+            label(body,"Установка LV VPN",28,WHITE);LinearLayout c=card();
+            label(c,"Скачать последнюю версию для Android из GitHub Releases",17,WHITE);
+            button(c,"Проверить и установить",true,()->updates.check(true));
+            if(!feedback.isEmpty())label(c,feedback,14,MUTED);return;
+        }
+        label(body,tab==0?"Подключение":tab==1?"Серверы":"Настройки",30,WHITE);
         if(tab==0){
             LinearLayout c=card();
             label(c,nodes.isEmpty()?"Добавьте сервер":name(nodes.get(selected)),23,WHITE);
             label(c,"Предварительная версия · VPN-туннель в разработке",14,MUTED);
             if(nodes.isEmpty())button(c,"Добавить сервер",true,()->{tab=1;draw();});
             else button(c,busy?"Проверяем…":"Проверить TCP-пинг",true,this::ping).setEnabled(!busy);
-        }else{
+        }else if(tab==1){
             LinearLayout c=card();label(c,"Импорт подписки",20,WHITE);
             entry=new EditText(this);entry.setSingleLine();entry.setTextSize(15);entry.setTextColor(WHITE);
             entry.setHintTextColor(MUTED);entry.setHint("HTTPS-ссылка или ключ сервера");entry.setText(draft);
@@ -88,17 +119,56 @@ public class MainActivity extends Activity {
             button(c,busy?"Подождите…":"Загрузить",true,this::load).setEnabled(!busy);
             if(!nodes.isEmpty()){
                 LinearLayout list=card();label(list,"Серверы · "+nodes.size(),18,WHITE);
-                for(int i=0;i<nodes.size();i++){final int index=i;
-                    button(list,name(nodes.get(i)),selected==i,()->{
+                button(list,busy?"Замеряем…":"Пинг всех серверов",false,()->measureAll(false)).setEnabled(!busy);
+                button(list,"Выбрать по пингу",false,()->measureAll(true)).setEnabled(!busy);
+                ArrayList<Integer> order=new ArrayList<>();for(int i=0;i<nodes.size();i++)order.add(i);
+                int sort=getPreferences(0).getInt("sort",0);
+                if(sort==1)Collections.sort(order,(a,b)->Long.compare(delay(nodes.get(a)),delay(nodes.get(b))));
+                else if(sort>1){
+                    java.text.Collator csort=java.text.Collator.getInstance(sort==2?new Locale("ru"):Locale.ENGLISH);
+                    Collections.sort(order,(a,b)->csort.compare(name(nodes.get(a)),name(nodes.get(b))));
+                }
+                for(final int index:order){
+                    Uri u=nodes.get(index);Long ms=delays.get(u.toString());
+                    button(list,name(u)+(ms==null?"":ms<0?" · тайм-аут":" · "+ms+" мс"),selected==index,()->{
                         selected=index;getPreferences(0).edit().putInt("selected",index).apply();feedback="";tab=0;draw();
                     }).setEnabled(!busy);
                 }
             }
-        }
+        }else settings();
         if(!feedback.isEmpty())label(body,feedback,15,MUTED);
         LinearLayout nav=new LinearLayout(this);root.addView(nav);
-        button(nav,"Подключение",tab==0,()->{tab=0;draw();});
+        button(nav,"Главная",tab==0,()->{tab=0;draw();});
         button(nav,"Серверы",tab==1,()->{tab=1;draw();});
+        button(nav,"Настройки",tab==2,()->{tab=2;draw();});
+    }
+    private long delay(Uri u){Long ms=delays.get(u.toString());return ms==null||ms<0?Long.MAX_VALUE:ms;}
+    private void toggle(LinearLayout panel,String key,String title,boolean fallback){
+        Switch control=new Switch(this);control.setText(title);control.setTextColor(WHITE);control.setMinHeight(dp(50));
+        control.setChecked(getPreferences(0).getBoolean(key,fallback));panel.addView(control);
+        control.setOnCheckedChangeListener((v,on)->{getPreferences(0).edit().putBoolean(key,on).apply();draw();});
+    }
+    private void choice(LinearLayout panel,String key,String title,String[] labels,int[] values,int fallback){
+        int i=0,current=getPreferences(0).getInt(key,fallback);
+        while(i<values.length-1&&values[i]!=current)i++;
+        final int active=i;
+        button(panel,title+" · "+labels[i],false,()->new android.app.AlertDialog.Builder(this).setTitle(title)
+            .setSingleChoiceItems(labels,active,(dlg,n)->{getPreferences(0).edit().putInt(key,values[n]).apply();
+                if(key.equals("minutes"))schedulePing();dlg.dismiss();draw();}).setNegativeButton("Отмена",null).show());
+    }
+    private void settings(){
+        LinearLayout ui=card();label(ui,"Интерфейс",20,WHITE);toggle(ui,"large","Крупный текст",false);
+        LinearLayout p=card();label(p,"Серверы и пинг",20,WHITE);
+        choice(p,"sort","Сортировка",new String[]{"Как в подписке","По пингу","А–Я","A–Z"},new int[]{0,1,2,3},0);
+        choice(p,"parallel","Параллельные замеры",new String[]{"2","6"},new int[]{2,6},2);
+        choice(p,"minutes","Повторный замер",new String[]{"Выкл.","10 мин","15 мин","30 мин"},new int[]{0,10,15,30},0);
+        label(p,"TCP-пинг измеряется, пока приложение открыто.",14,MUTED);
+        LinearLayout privacy=card();label(privacy,"Подписки",20,WHITE);
+        toggle(privacy,"hwid","Передавать HWID при импорте",false);
+        label(privacy,"Перед первой отправкой для каждого провайдера появится запрос.",14,MUTED);
+        LinearLayout version=card();label(version,"Обновления",20,WHITE);
+        toggle(version,"updates","Проверять обновления автоматически",true);
+        button(version,"Проверить GitHub",false,()->updates.check(true));
     }
     private static String name(Uri u){
         String title=u.getFragment();return title==null||title.trim().isEmpty()?u.getHost():title;
@@ -115,10 +185,18 @@ public class MainActivity extends Activity {
         }
         return result;
     }
-    private String download(String address)throws IOException{
+    private String download(String address,boolean hwid)throws Exception{
         HttpsURLConnection conn=(HttpsURLConnection)new URL(address).openConnection();
         conn.setInstanceFollowRedirects(false);conn.setConnectTimeout(8000);conn.setReadTimeout(10000);
         try{
+            if(hwid){
+                String id=android.provider.Settings.Secure.getString(getContentResolver(),android.provider.Settings.Secure.ANDROID_ID);
+                if(id==null||id.isEmpty())throw new IOException();
+                String domain=conn.getURL().getHost().toLowerCase(Locale.ROOT);
+                String scoped="LV-VPN:"+domain+":"+id;
+                conn.setRequestProperty("x-hwid",Updates.hex(java.security.MessageDigest.getInstance("SHA-256").digest(scoped.getBytes(StandardCharsets.UTF_8))));
+                conn.setRequestProperty("x-device-os","Android");conn.setRequestProperty("x-ver-os",android.os.Build.VERSION.RELEASE);
+            }
             if(conn.getResponseCode()!=200)throw new IOException();
             try(InputStream in=conn.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
                 byte[] buf=new byte[8192];int count;
@@ -132,13 +210,24 @@ public class MainActivity extends Activity {
     }
     private void load(){
         String input=entry.getText().toString().trim();if(input.isEmpty())return;
+        boolean hwid=input.startsWith("https://")&&getPreferences(0).getBoolean("hwid",false);
+        String host=Uri.parse(input).getHost();
+        if(hwid&&host!=null&&!getPreferences(0).getBoolean("allow:"+host,false)){
+            new android.app.AlertDialog.Builder(this).setTitle("Передать HWID?")
+                .setMessage("Провайдер "+host+" получит идентификатор устройства для своего домена.")
+                .setPositiveButton("Разрешить",(d,w)->{getPreferences(0).edit().putBoolean("allow:"+host,true).apply();load(input,true);})
+                .setNegativeButton("Без HWID",(d,w)->load(input,false)).show();return;
+        }
+        load(input,hwid);
+    }
+    private void load(String input,boolean hwid){
         busy=true;feedback="";draw();
         io.execute(()->{
             try{
-                List<Uri> result=parse(input.startsWith("https://")?download(input):input);
+                List<Uri> result=parse(input.startsWith("https://")?download(input,hwid):input);
                 if(result.isEmpty()){finishTask(()->feedback="В списке нет ключей VLESS или Trojan");return;}
                 finishTask(()->{
-                    nodes.clear();nodes.addAll(result);selected=0;StringBuilder s=new StringBuilder();
+                    nodes.clear();nodes.addAll(result);delays.clear();selected=0;StringBuilder s=new StringBuilder();
                     for(Uri u:nodes)s.append(u).append('\n');
                     getPreferences(0).edit().putString("nodes",s.toString()).putInt("selected",0).apply();
                     draft="";if(entry!=null)entry.setText("");feedback="Загружено серверов: "+nodes.size();
@@ -146,13 +235,38 @@ public class MainActivity extends Activity {
             }catch(Exception e){finishTask(()->feedback="Не удалось загрузить подписку. Проверьте ссылку и сеть.");}
         });
     }
+    private long measure(Uri u){
+        try(Socket socket=new Socket()){
+            long start=SystemClock.elapsedRealtime();socket.connect(new InetSocketAddress(u.getHost(),u.getPort()),5000);
+            return SystemClock.elapsedRealtime()-start;
+        }catch(Exception e){return -1;}
+    }
+    private void measureAll(boolean choose){
+        if(busy||nodes.isEmpty())return;
+        busy=true;feedback="Измеряем TCP-пинг…";draw();
+        ArrayList<Uri> snapshot=new ArrayList<>(nodes);
+        int threads=getPreferences(0).getInt("parallel",2);
+        io.execute(()->{
+            ExecutorService pool=Executors.newFixedThreadPool(threads);
+            java.util.Map<String,Long> result=new HashMap<>();
+            try{
+                List<Callable<Long>> jobs=new ArrayList<>();for(Uri u:snapshot)jobs.add(()->measure(u));
+                List<Future<Long>> done=pool.invokeAll(jobs);
+                for(int i=0;i<done.size();i++)result.put(snapshot.get(i).toString(),done.get(i).get());
+                finishTask(()->{
+                    delays.putAll(result);int fastest=-1;long best=Long.MAX_VALUE;
+                    for(int i=0;i<nodes.size();i++)if(delay(nodes.get(i))<best){fastest=i;best=delay(nodes.get(i));}
+                    feedback=fastest<0?"Серверы не ответили":"Минимальный пинг · "+best+" мс";
+                    if(choose&&fastest>=0){selected=fastest;getPreferences(0).edit().putInt("selected",selected).apply();tab=0;}
+                });
+            }catch(Exception e){finishTask(()->feedback="Замер прерван");}finally{pool.shutdownNow();}
+        });
+    }
     private void ping(){
         Uri u=nodes.get(selected);busy=true;feedback="";draw();
         io.execute(()->{
-            try(Socket socket=new Socket()){
-                long start=SystemClock.elapsedRealtime();socket.connect(new InetSocketAddress(u.getHost(),u.getPort()),5000);
-                long ms=SystemClock.elapsedRealtime()-start;finishTask(()->feedback="TCP-пинг · "+ms+" мс");
-            }catch(Exception e){finishTask(()->feedback="Сервер не ответил");}
+            long ms=measure(u);
+            finishTask(()->{delays.put(u.toString(),ms);feedback=ms<0?"Сервер не ответил":"TCP-пинг · "+ms+" мс";});
         });
     }
 }

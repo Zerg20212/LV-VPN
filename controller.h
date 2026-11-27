@@ -14,6 +14,9 @@ class Controller:public QObject {
     Q_PROPERTY(QStringList events READ events NOTIFY changed)
     Q_PROPERTY(bool measuring READ measuring NOTIFY changed)
     QTimer periodic;
+    Q_PROPERTY(QString updateInfo READ updateMessage NOTIFY updateChanged)
+    QString updateInfo;
+    bool checkingUpdate=false;
     QFutureWatcher<void> pingWorker;
     std::atomic_bool cancelPing{false};
     bool scanning=false;
@@ -67,6 +70,32 @@ class Controller:public QObject {
         };
     }
 public:
+    QString updateMessage()const{return updateInfo;}
+    Q_INVOKABLE void checkUpdate(bool manual){
+        if(checkingUpdate)return;
+        checkingUpdate=true;
+        if(manual){updateInfo="Проверяем GitHub…";emit updateChanged();}
+        QNetworkRequest request(QUrl("https://api.github.com/repos/Zerg20212/LV-VPN/releases/latest"));
+        request.setRawHeader("User-Agent","LV-VPN");request.setTransferTimeout(15000);
+        auto reply=net.get(request);
+        connect(reply,&QNetworkReply::finished,this,[this,reply,manual]{
+            checkingUpdate=false;
+            auto tag=QJsonDocument::fromJson(reply->readAll()).object()["tag_name"].toString();
+            auto match=QRegularExpression("^windows-v([0-9]+[.][0-9]+[.][0-9]+)$").match(tag);
+            bool valid=reply->error()==QNetworkReply::NoError&&match.hasMatch();
+            reply->deleteLater();
+            if(!manual&&!option("updates",1))return;
+            if(valid&&QVersionNumber::fromString(match.captured(1))>QVersionNumber(1,0,4)){
+                updateInfo="Доступна версия "+match.captured(1);
+                if(!manual&&!running&&!loading())installUpdate();else emit updateAvailable();
+            }else if(manual)updateInfo=valid?"Установлена актуальная версия":"GitHub недоступен";
+            emit updateChanged();
+        });
+    }
+    Q_INVOKABLE void installUpdate(){
+        if(QProcess::startDetached(QCoreApplication::applicationDirPath()+"/LV-VPN-Setup.exe",{"--update"}))QCoreApplication::quit();
+        else{updateInfo="Не удалось открыть установщик";emit updateChanged();}
+    }
     Controller(){
         QFile log(logPath());if(log.open(QIODevice::ReadOnly))history=QString::fromUtf8(log.read(65536)).split('\n',Qt::SkipEmptyParts);
         record("Запуск клиента");
@@ -166,5 +195,5 @@ public:
             [this](QString s,bool ok){QMetaObject::invokeMethod(this,[this,s,ok]{if(stop||(info==s&&connected==ok))return;info=s;connected=ok;if(!ok&&scanning)cancelPing=true;schedulePing();record(ok?"Туннель подключён":s.startsWith("Запуск туннеля")?"Запуск туннеля":s);emit changed();});},
             callback); }));
     }
-signals:void changed();
+signals:void changed();void updateChanged();void updateAvailable();
 };

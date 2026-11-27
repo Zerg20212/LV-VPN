@@ -26,6 +26,12 @@ int main(int argc,char**argv){
     QLockFile lock(QDir::temp().filePath("LungeVisuals-LV-VPN.lock"));
     if(!test&&!lock.tryLock())return 1;
     Controller backend;
+    QTimer updates;
+    if(!test){
+        auto check=[&backend]{if(backend.option("updates",1))backend.checkUpdate(false);};
+        QObject::connect(&updates,&QTimer::timeout,&backend,check);
+        updates.start(6*60*60*1000);QTimer::singleShot(1500,&backend,check);
+    }
     // The original theme is a QML singleton. Register it in this engine.
     qmlRegisterSingletonType(QUrl("qrc:/qml/Dark.qml"),"LV.Theme",1,0,"Dark");
     QQmlApplicationEngine engine;

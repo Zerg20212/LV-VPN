@@ -29,4 +29,5 @@ if (!(Test-Path $xray)) {throw 'Xray 26.11.9 is required'}
 Copy-Item $xray $core -Force
 $happ=$WintunDir
 foreach ($file in 'wintun.dll','LICENSE','LICENSE-Wintun') {Copy-Item (Join-Path $happ $file) $core -Force}
+& (Join-Path $PSScriptRoot 'installer/build.ps1')
 & (Join-Path $PSScriptRoot 'release.ps1')
